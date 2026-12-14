@@ -1,0 +1,29 @@
+# 비밀 값 — 절대 커밋하지 않음 (공고 2.7.1항, 3.2절 3번)
+.env
+.env.*
+!.env.example
+
+# 의존성·빌드 산출물
+node_modules/
+.next/
+out/
+build/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Vercel
+.vercel/
+
+# 시험 산출물
+test-results/
+playwright-report/
+.playwright-mcp/
+
+# 대화 기록은 저장소에 넣지 않음 (공고 4.1절 6번)
+session-export-*.zip
+*_대화기록.zip
+
+# OS
+.DS_Store
+Thumbs.db
