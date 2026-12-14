@@ -1,3 +1,4 @@
+import SubmitButton from '../../SubmitButton';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getMe } from '@/lib/auth';
@@ -35,9 +36,9 @@ export default async function NewContest({ searchParams }: { searchParams: Promi
               <input type="datetime-local" name="ends_at" required data-testid="contest-ends" />
             </label>
             <div className="row">
-              <button type="submit" data-testid="contest-save">
+              <SubmitButton data-testid="contest-save">
                 저장
-              </button>
+              </SubmitButton>
               <Link href="/">취소하고 돌아가기</Link>
             </div>
           </form>

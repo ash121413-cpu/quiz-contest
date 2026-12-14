@@ -1,3 +1,4 @@
+import SubmitButton from '../SubmitButton';
 import { redirect } from 'next/navigation';
 import { getMe } from '@/lib/auth';
 import { chooseRole } from '../actions';
@@ -30,7 +31,7 @@ export default async function Onboarding({ searchParams }: { searchParams: Promi
           <label className="field">
             <input type="radio" name="role" value="player" /> 응시자 — 대회에 응시합니다
           </label>
-          <button type="submit">이 역할로 시작</button>
+          <SubmitButton>이 역할로 시작</SubmitButton>
         </form>
       </section>
     </>

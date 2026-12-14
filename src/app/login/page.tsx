@@ -1,3 +1,4 @@
+import SubmitButton from '../SubmitButton';
 import { redirect } from 'next/navigation';
 import { getMe } from '@/lib/auth';
 import { loginWithGithub, loginWithPassword } from '../actions';
@@ -17,9 +18,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <section className="card">
         <h1>로그인</h1>
         <form action={loginWithGithub}>
-          <button type="submit" data-testid="login-github">
+          <SubmitButton data-testid="login-github">
             깃허브로 로그인
-          </button>
+          </SubmitButton>
         </form>
       </section>
       <section className="card">
@@ -33,9 +34,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             <span>비밀번호</span>
             <input type="password" name="password" required data-testid="login-password" autoComplete="current-password" />
           </label>
-          <button type="submit" data-testid="login-submit">
+          <SubmitButton data-testid="login-submit">
             로그인
-          </button>
+          </SubmitButton>
         </form>
       </section>
     </>

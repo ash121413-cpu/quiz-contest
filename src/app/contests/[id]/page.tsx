@@ -1,3 +1,4 @@
+import SubmitButton from '../../SubmitButton';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { adminDb } from '@/lib/supabase/admin';
@@ -163,9 +164,9 @@ export default async function ContestPage({
           <form action={startAttempt}>
             <input type="hidden" name="contest_id" value={id} />
             <p className="muted">응시는 한 번만 할 수 있고, 시작하면 5분 안에 제출해야 합니다.</p>
-            <button type="submit" data-testid="start-attempt">
+            <SubmitButton data-testid="start-attempt">
               응시 시작
-            </button>
+            </SubmitButton>
           </form>
         )}
         {isPlayer && myAttempt && !myAttempt.submitted_at && (
@@ -238,12 +239,12 @@ export default async function ContestPage({
               <input type="hidden" name="contest_id" value={id} />
               <textarea name="source_text" data-testid="source-text" defaultValue={contest.source_text} rows={6} />
               <div className="row">
-                <button type="submit" data-testid="source-save">
+                <SubmitButton data-testid="source-save">
                   자료 저장
-                </button>
-                <button type="submit" className="secondary" formAction={aiDraft} data-testid="ai-draft">
+                </SubmitButton>
+                <SubmitButton className="secondary" formAction={aiDraft} data-testid="ai-draft">
                   AI로 문항 초안 만들기
-                </button>
+                </SubmitButton>
               </div>
             </form>
           </section>
@@ -279,9 +280,9 @@ export default async function ContestPage({
                 <span>근거의 출처</span>
                 <input type="text" name="evidence_source" data-testid="question-evidence-source" />
               </label>
-              <button type="submit" data-testid="question-save">
+              <SubmitButton data-testid="question-save">
                 문항 저장
-              </button>
+              </SubmitButton>
             </form>
           </section>
 
@@ -317,25 +318,25 @@ export default async function ContestPage({
                     <form action={approveQuestion}>
                       <input type="hidden" name="contest_id" value={id} />
                       <input type="hidden" name="question_id" value={q.id} />
-                      <button type="submit" data-testid="question-approve">
+                      <SubmitButton data-testid="question-approve">
                         승인
-                      </button>
+                      </SubmitButton>
                     </form>
                   ) : (
                     <form action={unapproveQuestion}>
                       <input type="hidden" name="contest_id" value={id} />
                       <input type="hidden" name="question_id" value={q.id} />
-                      <button type="submit" className="secondary">
+                      <SubmitButton className="secondary">
                         승인 취소
-                      </button>
+                      </SubmitButton>
                     </form>
                   )}
                   <form action={deleteQuestion}>
                     <input type="hidden" name="contest_id" value={id} />
                     <input type="hidden" name="question_id" value={q.id} />
-                    <button type="submit" className="danger">
+                    <SubmitButton className="danger">
                       삭제
-                    </button>
+                    </SubmitButton>
                   </form>
                 </div>
                 {!q.approved && (
@@ -370,9 +371,9 @@ export default async function ContestPage({
                         <span>근거의 출처</span>
                         <input type="text" name="evidence_source" defaultValue={q.evidence_source} />
                       </label>
-                      <button type="submit" className="secondary">
+                      <SubmitButton className="secondary">
                         고친 내용 저장
-                      </button>
+                      </SubmitButton>
                     </form>
                   </details>
                 )}
