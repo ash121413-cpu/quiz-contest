@@ -1,3 +1,4 @@
+import { readFlash } from '@/lib/flash';
 import SubmitButton from '../SubmitButton';
 import { redirect } from 'next/navigation';
 import { getMe } from '@/lib/auth';
@@ -5,8 +6,8 @@ import { chooseRole } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
-export default async function Onboarding({ searchParams }: { searchParams: Promise<{ r?: string }> }) {
-  const { r } = await searchParams;
+export default async function Onboarding() {
+  const r = await readFlash('/onboarding');
   const me = await getMe();
   if (!me) redirect('/login');
   if (me.profile) redirect('/');

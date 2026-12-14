@@ -1,3 +1,4 @@
+import { readFlash } from '@/lib/flash';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { adminDb } from '@/lib/supabase/admin';
@@ -6,8 +7,8 @@ import { contestPhase, formatKST, PHASE_LABEL } from '@/lib/time';
 
 export const dynamic = 'force-dynamic';
 
-export default async function Home({ searchParams }: { searchParams: Promise<{ r?: string }> }) {
-  const { r } = await searchParams;
+export default async function Home() {
+  const r = await readFlash('/');
   const me = await getMe();
   if (me && !me.profile) redirect('/onboarding');
 

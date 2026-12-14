@@ -65,10 +65,10 @@ export async function generateDrafts(sourceText: string): Promise<AiDraft[]> {
   const drafts: AiDraft[] = [];
   for (const item of list.slice(0, 10)) {
     const it = item as Record<string, unknown>;
-    const choices = Array.isArray(it.choices) ? it.choices.map((c) => String(c ?? '')) : [];
+    const choices = Array.isArray(it.choices) ? it.choices.map((c) => String(c ?? '').slice(0, 500)) : [];
     const correct = Number(it.correct_choice);
-    const body = String(it.body ?? '').trim();
-    if (!body || choices.length !== 4 || !(correct >= 1 && correct <= 4)) continue;
+    const body = String(it.body ?? '').trim().slice(0, 2000);
+    if (!body || choices.length !== 4 || !Number.isInteger(correct) || correct < 1 || correct > 4) continue;
     drafts.push({
       body,
       choices,

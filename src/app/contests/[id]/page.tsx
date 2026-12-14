@@ -1,3 +1,4 @@
+import { readFlash } from '@/lib/flash';
 import SubmitButton from '../../SubmitButton';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
@@ -46,14 +47,12 @@ type AttemptRow = {
 
 export default async function ContestPage({
   params,
-  searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ r?: string }>;
 }) {
   const { id } = await params;
-  const { r } = await searchParams;
   if (!UUID.test(id)) notFound();
+  const r = await readFlash(`/contests/${id}`);
 
   const me = await getMe();
   if (me && !me.profile) redirect('/onboarding');

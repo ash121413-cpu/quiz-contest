@@ -5,18 +5,23 @@ import { createAuthClient } from '@/lib/supabase/server';
 import { adminDb } from '@/lib/supabase/admin';
 import { getMe } from '@/lib/auth';
 import { currentOrigin } from '@/lib/origin';
+import { setFlash } from '@/lib/flash';
 import { parseKoreanTime, MIN_DURATION_MS, MAX_DURATION_MS } from '@/lib/time';
 
-const q = (msg: string) => encodeURIComponent(msg);
+/** 안내 문구를 쿠키로 남기고 그 경로로 이동 */
+async function go(path: string, message: string): Promise<never> {
+  await setFlash(path, message);
+  redirect(path);
+}
 
 /** 채점용 이메일·비밀번호 로그인 */
 export async function loginWithPassword(formData: FormData) {
   const email = String(formData.get('email') ?? '').trim();
   const password = String(formData.get('password') ?? '');
-  if (!email || !password) redirect(`/login?r=${q('막힘: 이메일과 비밀번호를 넣어 주세요')}`);
+  if (!email || !password) return go('/login', '막힘: 이메일과 비밀번호를 넣어 주세요');
   const supabase = await createAuthClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) redirect(`/login?r=${q('막힘: 로그인 실패 — 이메일 또는 비밀번호를 확인해 주세요')}`);
+  if (error) return go('/login', '막힘: 로그인 실패 — 이메일 또는 비밀번호를 확인해 주세요');
   redirect('/');
 }
 
@@ -28,7 +33,7 @@ export async function loginWithGithub() {
     provider: 'github',
     options: { redirectTo: `${origin}/auth/callback` },
   });
-  if (error || !data.url) redirect(`/login?r=${q('실패: 깃허브 로그인을 시작하지 못했습니다')}`);
+  if (error || !data.url) return go('/login', '실패: 깃허브 로그인을 시작하지 못했습니다');
   redirect(data.url);
 }
 
@@ -42,17 +47,17 @@ export async function logout() {
 export async function chooseRole(formData: FormData) {
   const me = await getMe();
   if (!me) redirect('/login');
-  if (me.profile) redirect(`/?r=${q('막힘: 역할은 처음 정한 뒤 바꿀 수 없습니다')}`);
+  if (me.profile) return go('/', '막힘: 역할은 처음 정한 뒤 바꿀 수 없습니다');
 
   const role = String(formData.get('role') ?? '');
   const displayName = String(formData.get('display_name') ?? '').trim().slice(0, 30);
-  if (role !== 'setter' && role !== 'player') redirect(`/onboarding?r=${q('막힘: 역할을 골라 주세요')}`);
-  if (!displayName) redirect(`/onboarding?r=${q('막힘: 표시 이름을 넣어 주세요')}`);
+  if (role !== 'setter' && role !== 'player') return go('/onboarding', '막힘: 역할을 골라 주세요');
+  if (!displayName) return go('/onboarding', '막힘: 표시 이름을 넣어 주세요');
 
   const { error } = await adminDb()
     .from('qz_profiles')
     .insert({ user_id: me.userId, display_name: displayName, role });
-  if (error) redirect(`/?r=${q('막힘: 역할은 처음 정한 뒤 바꿀 수 없습니다')}`);
+  if (error) return go('/', '막힘: 역할은 처음 정한 뒤 바꿀 수 없습니다');
   redirect('/');
 }
 
@@ -60,7 +65,7 @@ export async function chooseRole(formData: FormData) {
 export async function createContest(formData: FormData) {
   const me = await getMe();
   if (!me) redirect('/login');
-  if (me.profile?.role !== 'setter') redirect(`/contests/new?r=${q('막힘: 출제자만 대회를 개최할 수 있습니다')}`);
+  if (me.profile?.role !== 'setter') return go('/contests/new', '막힘: 출제자만 대회를 개최할 수 있습니다');
 
   const title = String(formData.get('title') ?? '').trim().slice(0, 100);
   const starts = parseKoreanTime(String(formData.get('starts_at') ?? ''));
@@ -73,7 +78,7 @@ export async function createContest(formData: FormData) {
   else if (starts.getTime() <= now) problem = '시작 시각은 지금 이후여야 합니다';
   else if (ends.getTime() - starts.getTime() < MIN_DURATION_MS) problem = '대회 길이는 6분 이상이어야 합니다';
   else if (ends.getTime() - starts.getTime() > MAX_DURATION_MS) problem = '대회 길이는 24시간 이하여야 합니다';
-  if (problem) redirect(`/contests/new?r=${q('막힘: ' + problem)}`);
+  if (problem) return go('/contests/new', '막힘: ' + problem);
 
   const { data, error } = await adminDb()
     .from('qz_contests')
@@ -86,6 +91,6 @@ export async function createContest(formData: FormData) {
     })
     .select('id')
     .single();
-  if (error || !data) redirect(`/contests/new?r=${q('막힘: 대회를 저장하지 못했습니다')}`);
+  if (error || !data) return go('/contests/new', '막힘: 대회를 저장하지 못했습니다');
   redirect(`/contests/${data.id}`);
 }

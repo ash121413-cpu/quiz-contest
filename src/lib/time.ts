@@ -14,15 +14,25 @@ export function parseKoreanTime(raw: string | null | undefined): Date | null {
   const m = s.match(NO_OFFSET);
   if (m) {
     const [, y, mo, d, h, mi, sec] = m;
-    const iso = `${y}-${mo}-${d}T${h}:${mi}:${sec ?? '00'}+09:00`;
-    const t = new Date(iso);
+    if (!validParts(+y, +mo, +d, +h, +mi, +(sec ?? 0))) return null;
+    const t = new Date(`${y}-${mo}-${d}T${h}:${mi}:${sec ?? '00'}+09:00`);
     return Number.isNaN(t.getTime()) ? null : t;
   }
   if (WITH_OFFSET.test(s)) {
+    const [y, mo, d] = s.slice(0, 10).split('-').map(Number);
+    const [h, mi] = s.slice(11, 16).split(':').map(Number);
+    if (!validParts(y, mo, d, h, mi, 0)) return null;
     const t = new Date(s);
     return Number.isNaN(t.getTime()) ? null : t;
   }
   return null;
+}
+
+/** 2월 31일, 24시처럼 없는 날짜·시각을 거른다(JS Date는 다음 날로 넘겨 버림, docs/REVIEW.md 지적 9) */
+function validParts(y: number, mo: number, d: number, h: number, mi: number, sec: number): boolean {
+  if (mo < 1 || mo > 12 || h > 23 || mi > 59 || sec > 59) return false;
+  const last = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  return d >= 1 && d <= last;
 }
 
 const fmt = new Intl.DateTimeFormat('ko-KR', {

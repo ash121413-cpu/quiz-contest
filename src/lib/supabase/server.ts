@@ -1,3 +1,4 @@
+import 'server-only';
 // 로그인 세션 확인용 클라이언트 (publishable 키 + 쿠키). 데이터 읽기·쓰기에는 쓰지 않는다.
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';

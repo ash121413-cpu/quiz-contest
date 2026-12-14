@@ -12,5 +12,9 @@ export async function GET(request: NextRequest) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) return NextResponse.redirect(`${origin}/`);
   }
-  return NextResponse.redirect(`${origin}/login?r=${encodeURIComponent('실패: 깃허브 로그인에 실패했습니다')}`);
+  const res = NextResponse.redirect(`${origin}/login`);
+  res.cookies.set('qz_flash', encodeURIComponent(JSON.stringify({ path: '/login', message: '실패: 깃허브 로그인에 실패했습니다' })), {
+    httpOnly: true, sameSite: 'lax', secure: true, path: '/', maxAge: 15,
+  });
+  return res;
 }

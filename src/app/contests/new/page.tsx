@@ -1,3 +1,4 @@
+import { readFlash } from '@/lib/flash';
 import SubmitButton from '../../SubmitButton';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -6,8 +7,8 @@ import { createContest } from '../../actions';
 
 export const dynamic = 'force-dynamic';
 
-export default async function NewContest({ searchParams }: { searchParams: Promise<{ r?: string }> }) {
-  const { r } = await searchParams;
+export default async function NewContest() {
+  const r = await readFlash('/contests/new');
   const me = await getMe();
   if (!me) redirect('/login');
   return (

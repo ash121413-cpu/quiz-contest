@@ -1,3 +1,4 @@
+import { readFlash } from '@/lib/flash';
 import SubmitButton from '../SubmitButton';
 import { redirect } from 'next/navigation';
 import { getMe } from '@/lib/auth';
@@ -5,8 +6,8 @@ import { loginWithGithub, loginWithPassword } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ r?: string }> }) {
-  const { r } = await searchParams;
+export default async function LoginPage() {
+  const r = await readFlash('/login');
   if (await getMe()) redirect('/');
   return (
     <>

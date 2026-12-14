@@ -25,6 +25,8 @@ export function approvalProblems(q: DraftForCheck, sourceText: string): string[]
   const ev = (q.evidence ?? '').trim();
   if (!ev) {
     problems.push('근거 문장이 없음');
+  } else if (ev.length < 5) {
+    problems.push('근거 문장이 너무 짧음(5자 이상, 자료에서 문장째 따올 것)');
   } else if (!(sourceText ?? '').includes(ev)) {
     problems.push('근거 문장이 대회 자료에 그대로 있지 않음');
   }

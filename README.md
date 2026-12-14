@@ -37,6 +37,8 @@
 
 DB 함수: `qz_submit_attempt`(제출·채점·지각 판정을 한 번에), `qz_add_leave`(이탈 횟수 1 증가) — service_role만 실행 가능.
 
+DB 트리거(이중 방어): 역할 변경 금지, 대회 시작 뒤 대회·문항 변경 금지, 제출 뒤 응시·답안 변경 금지, 응시 시작 조건 검사, 승인 조건 4가지 검사, 자료가 바뀌면 근거 없는 승인 문항의 승인 취소. 마이그레이션: `db/migrations/001~003`.
+
 ## 문서 위치
 | 문서 | 경로 |
 |---|---|
@@ -47,7 +49,8 @@ DB 함수: `qz_submit_attempt`(제출·채점·지각 판정을 한 번에), `qz
 | 커스텀 명령어 | `.claude/commands/verify.md`, `.claude/commands/evidence.md` |
 | 서브에이전트 | `.claude/agents/security-reviewer.md`, `.claude/agents/test-runner.md` |
 | 스킬 | `.claude/skills/testid-check/`, `.claude/skills/attack-check/` |
-| DB 정의 | `db/schema.sql` (마이그레이션 원본 `db/migrations/001_init.sql`) |
+| DB 정의 | `db/schema.sql` (마이그레이션 `db/migrations/001~003`) |
+| 보안 검토 | `docs/REVIEW.md`(리뷰어 원문), `docs/REVIEW-DECISIONS.md`(처리 결과) |
 | 보고서 | `report/` |
 
 ## 실행

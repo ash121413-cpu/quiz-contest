@@ -5,13 +5,14 @@ import { adminDb } from '@/lib/supabase/admin';
 import { getMe } from '@/lib/auth';
 import { approvalProblems, shuffle, MIN_APPROVED, MAX_APPROVED } from '@/lib/rules';
 import { generateDrafts } from '@/lib/ai';
+import { setFlash } from '@/lib/flash';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function back(contestId: string, msg?: string): never {
-  const safe = UUID.test(contestId) ? contestId : '';
-  if (!safe) redirect(msg ? `/?r=${encodeURIComponent(msg)}` : '/');
-  redirect(`/contests/${safe}${msg ? `?r=${encodeURIComponent(msg)}` : ''}`);
+async function back(contestId: string, msg?: string): Promise<never> {
+  const path = UUID.test(contestId) ? `/contests/${contestId}` : '/';
+  if (msg) await setFlash(path, msg);
+  redirect(path);
 }
 
 type Contest = { id: string; setter_id: string; starts_at: string; ends_at: string; source_text: string };
@@ -31,12 +32,12 @@ async function requireOwnerBeforeStart(contestId: string) {
   const me = await getMe();
   if (!me) redirect('/login');
   const contest = await loadContest(contestId);
-  if (!contest) back(contestId, '막힘: 대회가 없습니다');
+  if (!contest) return back(contestId, '막힘: 대회가 없습니다');
   if (me.profile?.role !== 'setter' || contest.setter_id !== me.userId) {
-    back(contestId, '막힘: 이 대회의 출제자만 할 수 있습니다');
+    return back(contestId, '막힘: 이 대회의 출제자만 할 수 있습니다');
   }
   if (Date.now() >= new Date(contest.starts_at).getTime()) {
-    back(contestId, '막힘: 대회가 시작되어 바꿀 수 없습니다');
+    return back(contestId, '막힘: 대회가 시작되어 바꿀 수 없습니다');
   }
   return { me, contest };
 }
@@ -49,11 +50,25 @@ function str(fd: FormData, k: string, max = 2000) {
 export async function saveSource(formData: FormData) {
   const contestId = str(formData, 'contest_id', 64);
   await requireOwnerBeforeStart(contestId);
-  const { error } = await adminDb()
-    .from('qz_contests')
-    .update({ source_text: str(formData, 'source_text', 50000) })
-    .eq('id', contestId);
-  back(contestId, error ? '막힘: 자료를 저장하지 못했습니다' : '저장: 자료를 저장했습니다');
+  const source = str(formData, 'source_text', 50000);
+  const { error } = await adminDb().from('qz_contests').update({ source_text: source }).eq('id', contestId);
+  if (error) return back(contestId, '막힘: 자료를 저장하지 못했습니다');
+  const n = await unapproveStale(contestId, source);
+  return back(contestId, n ? `저장: 자료를 저장했습니다. 근거 문장이 새 자료에 없는 문항 ${n}개의 승인을 취소했습니다` : '저장: 자료를 저장했습니다');
+}
+
+/** 자료가 바뀐 뒤, 근거 문장이 새 자료에 없는 승인 문항의 승인을 취소한다(docs/REVIEW.md 지적 1, 공고 2.5절 3번). 취소한 개수를 돌려준다. */
+async function unapproveStale(contestId: string, source: string): Promise<number> {
+  const db = adminDb();
+  const { data } = await db
+    .from('qz_questions')
+    .select('id, body, choices, criterion, evidence, evidence_source')
+    .eq('contest_id', contestId)
+    .eq('approved', true);
+  const stale = (data ?? []).filter((q) => approvalProblems(q, source).length > 0).map((q) => q.id as string);
+  if (stale.length === 0) return 0;
+  await db.from('qz_questions').update({ approved: false }).in('id', stale);
+  return stale.length;
 }
 
 /** AI 초안: 자료 칸의 글을 먼저 저장하고, 그 자료로 초안을 만든다 (공고 2.5-1, 2.6.4) */
@@ -63,19 +78,20 @@ export async function aiDraft(formData: FormData) {
   const source = str(formData, 'source_text', 50000);
   const db = adminDb();
   await db.from('qz_contests').update({ source_text: source }).eq('id', contestId);
-  if (!source.trim()) back(contestId, '실패: 자료가 비어 있습니다. 아래 문항 넣기 칸으로 직접 등록해 주세요');
+  await unapproveStale(contestId, source);
+  if (!source.trim()) return back(contestId, '실패: 자료가 비어 있습니다. 아래 문항 넣기 칸으로 직접 등록해 주세요');
 
   let drafts;
   try {
     drafts = await generateDrafts(source);
   } catch (e) {
     const why = e instanceof Error ? e.message : '알 수 없는 오류';
-    back(contestId, `실패: ${why}. 아래 문항 넣기 칸으로 직접 등록해 주세요`);
+    return back(contestId, `실패: ${why}. 아래 문항 넣기 칸으로 직접 등록해 주세요`);
   }
   const rows = drafts.map((d) => ({ ...d, contest_id: contestId, approved: false, origin: 'ai' }));
   const { error } = await db.from('qz_questions').insert(rows);
-  if (error) back(contestId, '실패: 초안을 저장하지 못했습니다. 아래 문항 넣기 칸으로 직접 등록해 주세요');
-  back(contestId, `저장: AI 초안 ${rows.length}개를 만들었습니다. 확인하고 승인해 주세요`);
+  if (error) return back(contestId, '실패: 초안을 저장하지 못했습니다. 아래 문항 넣기 칸으로 직접 등록해 주세요');
+  return back(contestId, `저장: AI 초안 ${rows.length}개를 만들었습니다. 확인하고 승인해 주세요`);
 }
 
 function readQuestionFields(formData: FormData) {
@@ -105,22 +121,22 @@ export async function saveQuestion(formData: FormData) {
   await requireOwnerBeforeStart(contestId);
   const f = readQuestionFields(formData);
   const p = basicProblem(f);
-  if (p) back(contestId, `막힘: ${p}`);
+  if (p) return back(contestId, `막힘: ${p}`);
   const { error } = await adminDb()
     .from('qz_questions')
     .insert({ ...f, contest_id: contestId, approved: false, origin: 'manual' });
-  back(contestId, error ? '막힘: 문항을 저장하지 못했습니다' : '저장: 초안으로 저장했습니다');
+  return back(contestId, error ? '막힘: 문항을 저장하지 못했습니다' : '저장: 초안으로 저장했습니다');
 }
 
 async function loadOwnQuestion(contestId: string, questionId: string) {
-  if (!UUID.test(questionId)) back(contestId, '막힘: 문항이 없습니다');
+  if (!UUID.test(questionId)) return back(contestId, '막힘: 문항이 없습니다');
   const { data } = await adminDb()
     .from('qz_questions')
     .select('id, contest_id, body, choices, correct_choice, approved, criterion, evidence, evidence_source')
     .eq('id', questionId)
     .eq('contest_id', contestId)
     .maybeSingle();
-  if (!data) back(contestId, '막힘: 이 대회의 문항이 아닙니다');
+  if (!data) return back(contestId, '막힘: 이 대회의 문항이 아닙니다');
   return data;
 }
 
@@ -130,12 +146,19 @@ export async function updateQuestion(formData: FormData) {
   const questionId = str(formData, 'question_id', 64);
   await requireOwnerBeforeStart(contestId);
   const q = await loadOwnQuestion(contestId, questionId);
-  if (q.approved) back(contestId, '막힘: 승인한 문항은 승인을 취소한 뒤 고칠 수 있습니다');
+  if (q.approved) return back(contestId, '막힘: 승인한 문항은 승인을 취소한 뒤 고칠 수 있습니다');
   const f = readQuestionFields(formData);
   const p = basicProblem(f);
-  if (p) back(contestId, `막힘: ${p}`);
-  const { error } = await adminDb().from('qz_questions').update(f).eq('id', questionId);
-  back(contestId, error ? '막힘: 고치지 못했습니다' : '저장: 초안을 고쳤습니다');
+  if (p) return back(contestId, `막힘: ${p}`);
+  // 승인되지 않은 초안만 고친다. 그 사이에 승인되었으면 아무 행도 바뀌지 않는다(docs/REVIEW.md 지적 2).
+  const { data: changed, error } = await adminDb()
+    .from('qz_questions')
+    .update(f)
+    .eq('id', questionId)
+    .eq('approved', false)
+    .select('id');
+  if (error || !changed?.length) return back(contestId, '막힘: 고치지 못했습니다(승인한 문항은 승인을 취소한 뒤 고칠 수 있습니다)');
+  return back(contestId, '저장: 초안을 고쳤습니다');
 }
 
 /** 초안 승인 — 네 가지 조건 검사 (공고 2.5-3) */
@@ -144,15 +167,15 @@ export async function approveQuestion(formData: FormData) {
   const questionId = str(formData, 'question_id', 64);
   const { contest } = await requireOwnerBeforeStart(contestId);
   const q = await loadOwnQuestion(contestId, questionId);
-  if (q.approved) back(contestId, '막힘: 이미 승인한 문항입니다');
+  if (q.approved) return back(contestId, '막힘: 이미 승인한 문항입니다');
   const problems = approvalProblems(q, contest.source_text);
-  if (problems.length) back(contestId, `막힘: ${problems.join(', ')}`);
+  if (problems.length) return back(contestId, `막힘: ${problems.join(', ')}`);
   const { error } = await adminDb()
     .from('qz_questions')
     .update({ approved: true })
     .eq('id', questionId)
     .eq('approved', false);
-  back(contestId, error ? '막힘: 승인하지 못했습니다' : '저장: 승인했습니다');
+  return back(contestId, error ? '막힘: 승인하지 못했습니다' : '저장: 승인했습니다');
 }
 
 /** 승인 취소 */
@@ -162,7 +185,7 @@ export async function unapproveQuestion(formData: FormData) {
   await requireOwnerBeforeStart(contestId);
   await loadOwnQuestion(contestId, questionId);
   const { error } = await adminDb().from('qz_questions').update({ approved: false }).eq('id', questionId);
-  back(contestId, error ? '막힘: 승인을 취소하지 못했습니다' : '저장: 승인을 취소했습니다');
+  return back(contestId, error ? '막힘: 승인을 취소하지 못했습니다' : '저장: 승인을 취소했습니다');
 }
 
 /** 문항 삭제 */
@@ -172,7 +195,7 @@ export async function deleteQuestion(formData: FormData) {
   await requireOwnerBeforeStart(contestId);
   await loadOwnQuestion(contestId, questionId);
   const { error } = await adminDb().from('qz_questions').delete().eq('id', questionId);
-  back(contestId, error ? '막힘: 삭제하지 못했습니다' : '저장: 삭제했습니다');
+  return back(contestId, error ? '막힘: 삭제하지 못했습니다' : '저장: 삭제했습니다');
 }
 
 /** 응시 시작 (공고 2.2-3·4·7) */
@@ -181,13 +204,13 @@ export async function startAttempt(formData: FormData) {
   const me = await getMe();
   if (!me) redirect('/login');
   const contest = await loadContest(contestId);
-  if (!contest) back(contestId, '막힘: 대회가 없습니다');
-  if (me.profile?.role !== 'player') back(contestId, '막힘: 응시자만 응시할 수 있습니다');
-  if (contest.setter_id === me.userId) back(contestId, '막힘: 자기가 만든 대회에는 응시할 수 없습니다');
+  if (!contest) return back(contestId, '막힘: 대회가 없습니다');
+  if (me.profile?.role !== 'player') return back(contestId, '막힘: 응시자만 응시할 수 있습니다');
+  if (contest.setter_id === me.userId) return back(contestId, '막힘: 자기가 만든 대회에는 응시할 수 없습니다');
 
   const now = Date.now();
-  if (now < new Date(contest.starts_at).getTime()) back(contestId, '막힘: 아직 대회가 시작되지 않았습니다');
-  if (now >= new Date(contest.ends_at).getTime()) back(contestId, '막힘: 대회가 끝났습니다');
+  if (now < new Date(contest.starts_at).getTime()) return back(contestId, '막힘: 아직 대회가 시작되지 않았습니다');
+  if (now >= new Date(contest.ends_at).getTime()) return back(contestId, '막힘: 대회가 끝났습니다');
 
   const db = adminDb();
   const { data: existing } = await db
@@ -196,7 +219,7 @@ export async function startAttempt(formData: FormData) {
     .eq('contest_id', contestId)
     .eq('player_id', me.userId)
     .maybeSingle();
-  if (existing) back(contestId, '막힘: 이미 응시했습니다. 한 대회에 한 번만 응시할 수 있습니다');
+  if (existing) return back(contestId, '막힘: 이미 응시했습니다. 한 대회에 한 번만 응시할 수 있습니다');
 
   const { data: qs } = await db
     .from('qz_questions')
@@ -205,7 +228,7 @@ export async function startAttempt(formData: FormData) {
     .eq('approved', true);
   const ids = (qs ?? []).map((x) => x.id as string);
   if (ids.length < MIN_APPROVED || ids.length > MAX_APPROVED) {
-    back(contestId, `막힘: 승인한 문항이 ${ids.length}개입니다. 5개 이상 20개 이하일 때만 응시할 수 있습니다`);
+    return back(contestId, `막힘: 승인한 문항이 ${ids.length}개입니다. 5개 이상 20개 이하일 때만 응시할 수 있습니다`);
   }
 
   const order = shuffle(ids);
@@ -216,8 +239,11 @@ export async function startAttempt(formData: FormData) {
     question_order: order,
     choice_orders: choiceOrders,
   });
-  // 동시에 두 번 누르면 unique 제약이 하나만 남긴다
-  if (error) back(contestId, '막힘: 이미 응시했습니다. 한 대회에 한 번만 응시할 수 있습니다');
+  // 동시에 두 번 누르면 unique 제약이 하나만 남기고, DB 트리거가 응시 조건을 한 번 더 검사한다
+  if (error) {
+    const dup = error.code === '23505';
+    return back(contestId, dup ? '막힘: 이미 응시했습니다. 한 대회에 한 번만 응시할 수 있습니다' : '막힘: 응시 조건(기간, 역할, 승인 문항 5~20개)에 맞지 않습니다');
+  }
   redirect(`/contests/${contestId}/attempt`);
 }
 

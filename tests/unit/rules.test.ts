@@ -51,3 +51,13 @@ test('승인 조건: 선택지 중복', () => {
   assert.equal(approvalProblems({ ...ok, choices: ['태조', '태조 ', '세종', '정조'] }, src).length, 1);
   assert.equal(approvalProblems({ ...ok, choices: ['태조', '', '세종', '정조'] }, src).length, 1);
 });
+
+test('없는 날짜·시각은 거부(지적 9)', () => {
+  assert.equal(parseKoreanTime('2026-02-31T10:00'), null);
+  assert.equal(parseKoreanTime('2026-12-15T24:00'), null);
+  assert.equal(parseKoreanTime('2026-02-31T10:00:00+09:00'), null);
+  assert.equal(parseKoreanTime('2028-02-29T10:00')?.toISOString(), '2028-02-29T01:00:00.000Z');
+});
+test('근거가 너무 짧으면 승인 불가(지적 11)', () => {
+  assert.equal(approvalProblems({ ...ok, evidence: '다.' }, src).length, 1);
+});
